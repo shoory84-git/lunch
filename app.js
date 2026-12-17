@@ -150,8 +150,14 @@ function render() {
 }
 
 /* ---------- 길 안내 ---------- */
+// 네이버 지도 검색: 전체 주소를 붙이면 결과가 안 나올 수 있어 상호명 + 동(없으면 구)만 쓴다
+const naverUrl = p => {
+  const a = p.address || '';
+  const area = a.match(/(?:^|\s)([가-힣]+\d*[동읍면리])(?=\s|$|\d)/)?.[1] || a.match(/[가-힣]+[구군]/)?.[0] || '';
+  return 'https://map.naver.com/p/search/' + encodeURIComponent(`${p.name} ${area}`.trim());
+};
 function navigate(p) {
-  const web = 'https://map.naver.com/p/search/' + encodeURIComponent(p.name + ' ' + (p.address || ''));
+  const web = naverUrl(p);
   if (!hasAt(p) || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return window.open(web, '_blank', 'noopener');
   const kind = mode === 'walk' ? 'walk' : 'car';
   const t = setTimeout(() => { if (!document.hidden) location.href = web; }, 1800);
@@ -165,6 +171,7 @@ function openDetail(p) {
   d.innerHTML = `<h2 style="margin:0">${esc(p.name)}</h2>
     <p>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}<br><b>${myStars(p)}</b><br>팀 후기 ${rs.length}개<br>${hasAt(p) ? wayText(p) : ''}<br><small>${esc(p.address)}</small></p>
     <div class="actions"><button class="main" data-act="nav">길 안내</button><button data-act="review">다녀왔어요</button></div>
+    <button class="naver" data-act="info">네이버에서 사진·메뉴 보기</button>
     ${rs.map(r => `<div class="review"><b>${esc(r.author)}</b><br>${esc(r.comment)}
       <div class="photos">${(r.photos || []).map(x => `<img alt="후기 사진" src="${esc(db.url(x))}">`).join('')}</div></div>`).join('') || '<p><small>아직 후기가 없어요.</small></p>'}
     <div class="actions"><button data-act="edit">수정</button><button data-act="delete">삭제</button></div>
@@ -174,6 +181,7 @@ function openDetail(p) {
     const act = e.target.dataset.act;
     if (act === 'close') d.close();
     if (act === 'nav') navigate(p);
+    if (act === 'info') window.open(naverUrl(p), '_blank', 'noopener');
     if (act === 'review') { d.close(); openReview(p); }
     if (act === 'edit') { d.close(); openPlace(p); }
     if (act === 'delete') { d.close(); openDelete(p); }
