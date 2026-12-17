@@ -34,6 +34,7 @@ const db = LIVE ? {
   addPlace: async (code, p) => must(await sb.rpc('add_place', { code, p })),
   updatePlace: async (code, id, p) => must(await sb.rpc('update_place', { code, place_id: id, p })),
   deletePlace: async (code, id) => must(await sb.rpc('delete_place', { code, place_id: id })),
+  updateReview: async (code, id, r) => must(await sb.rpc('update_review', { code, review_id: id, r })),
   deleteReview: async (code, id) => must(await sb.rpc('delete_review', { code, review_id: id })),
   addReview: async (code, r, files) => {
     const paths = [];
@@ -60,6 +61,7 @@ const db = LIVE ? {
     store.set('reviews', [{ ...r, id: Date.now(), photos, created_at: new Date().toISOString() }, ...store.get('reviews', [])]);
   },
   url: p => p,
+  updateReview: async (code, id, r) => store.set('reviews', store.get('reviews', []).map(x => x.id === id ? { ...x, ...r } : x)),
   deleteReview: async (code, id) => store.set('reviews', store.get('reviews', []).filter(r => r.id !== id)),
   search: null
 };
@@ -177,7 +179,7 @@ function openDetail(p) {
     <p>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}<br><b>${myStars(p)}</b><br>팀 후기 ${rs.length}개<br>${hasAt(p) ? wayText(p) : ''}<br><small>${esc(p.address)}</small></p>
     <div class="actions"><button class="main" data-act="nav">길 안내</button><button data-act="review">다녀왔어요</button></div>
     <button class="naver" data-act="info">네이버에서 사진·메뉴 보기</button>
-    ${rs.map(r => `<div class="review"><b>${esc(r.author)}</b><button class="del-review" data-act="delreview" data-rid="${esc(r.id)}">후기 삭제</button><br>${esc(r.comment)}
+    ${rs.map(r => `<div class="review"><b>${esc(r.author)}</b><span class="rv-btns"><button data-act="editreview" data-rid="${esc(r.id)}">수정</button><button class="del-review" data-act="delreview" data-rid="${esc(r.id)}">삭제</button></span><br>${esc(r.comment)}
       <div class="photos">${(r.photos || []).map(x => `<img alt="후기 사진" src="${esc(db.url(x))}">`).join('')}</div></div>`).join('') || '<p><small>아직 후기가 없어요.</small></p>'}
     <div class="actions"><button data-act="edit">수정</button><button data-act="delete">삭제</button></div>
     <button class="close" data-act="close">닫기</button>`;
@@ -190,6 +192,15 @@ function openDetail(p) {
     if (act === 'review') { d.close(); openReview(p); }
     if (act === 'edit') { d.close(); openPlace(p); }
     if (act === 'delete') { d.close(); openDelete(p); }
+    if (act === 'editreview') {
+      const r = rs.find(x => String(x.id) === e.target.dataset.rid);
+      d.close();
+      const f = openForm('후기 수정', `
+        <label for="author">이름</label><input id="author" name="author" type="text" required maxlength="20">
+        <label for="comment">한줄평</label><input id="comment" name="comment" type="text" required maxlength="200">`,
+        async (f, code) => db.updateReview(code, r.id, { author: f.elements.author.value.trim(), comment: f.elements.comment.value.trim() }));
+      f.elements.author.value = r.author || ''; f.elements.comment.value = r.comment || '';
+    }
     if (act === 'delreview') {
       const r = rs.find(x => String(x.id) === e.target.dataset.rid);
       d.close();
