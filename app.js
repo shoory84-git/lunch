@@ -76,9 +76,9 @@ const walkMin = p => {
 const stars = n => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
 const hasAt = p => p.lat != null && p.lng != null;
 const fits = p => hasAt(p) && (mode === 'walk') === (walkMin(p) <= C.WALK_LIMIT_MIN);
-const visible = () => places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre) && (!minStar || (minStar >= 3 ? p.my_rating >= minStar : p.my_rating === minStar)));
+const visible = () => places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre) && (!minStar || (minStar < 0 ? !p.my_rating : minStar >= 3 ? p.my_rating >= minStar : p.my_rating === minStar)));
 const wayText = p => mode === 'walk' ? `도보 약 ${walkMin(p)}분` : p.parking ? '주차 ' + p.parking : '주차 미확인';
-const myStars = p => p.my_rating ? `맛 ${stars(p.my_rating)}` : '';
+const myStars = p => p.my_rating ? `맛 ${stars(p.my_rating)}` : `맛 ${stars(0)} 미방문`;
 
 /* ---------- 지도 ---------- */
 let map = null, markers = [];
@@ -140,7 +140,7 @@ function render() {
   $('#parks').hidden = mode !== 'car';
   $('#parks').innerHTML = [['전체','주차 전체'],['용이','주차 용이'],['불편','주차 불편']].map(([k, t]) => `<button data-park="${k}" class="${park === k ? 'on' : ''}">${t}</button>`).join('');
   const starX = $('#stars').scrollLeft;
-  $('#stars').innerHTML = [[0,'별점 전체'],[5,'★5'],[4,'★4+'],[3,'★3+'],[2,'★2'],[1,'★1']].map(([k, t]) => `<button data-star="${k}" class="${minStar === k ? 'on' : ''}">${t}</button>`).join('');
+  $('#stars').innerHTML = [[0,'별점 전체'],[5,'★5'],[4,'★4+'],[3,'★3+'],[2,'★2'],[1,'★1'],[-1,'★0<small>미방문</small>']].map(([k, t]) => `<button data-star="${k}" class="${minStar === k ? 'on' : ''}">${t}</button>`).join('');
   $('#stars').scrollLeft = starX;
   const list = visible();
   $('#list').innerHTML = list.map(p => {
@@ -258,7 +258,7 @@ function openPlace(old) {
     <label for="menu">대표 메뉴</label><input id="menu" name="menu" type="text">
     <label for="price">가격대</label><input id="price" name="price" type="text">
     <label for="parking">주차</label><select id="parking" name="parking"><option value="">미확인</option><option>용이</option><option>불편</option></select>
-    <label for="my_rating">맛 별점 (관리자 기준, 선택)</label><select id="my_rating" name="my_rating"><option value="">없음</option>${[5,4,3,2,1].map(n => `<option value="${n}">${stars(n)}</option>`).join('')}</select>`,
+    <label for="my_rating">맛 별점 (관리자 기준, 선택)</label><select id="my_rating" name="my_rating"><option value="">${stars(0)} 미방문</option>${[5,4,3,2,1].map(n => `<option value="${n}">${stars(n)}</option>`).join('')}</select>`,
     async (f, code) => {
       const v = k => f.elements[k].value.trim();
       const same = old && old.address === v('address') && hasAt(old); // 주소가 그대로면 위치도 그대로
@@ -318,7 +318,7 @@ async function refresh() {
 }
 $('#modes').onclick = e => { const k = e.target.dataset.mode; if (k) { mode = k; render(); } };
 $('#parks').onclick = e => { const k = e.target.dataset.park; if (k) { park = k; render(); } };
-$('#stars').onclick = e => { const k = e.target.dataset.star; if (k) { minStar = Number(k); render(); } };
+$('#stars').onclick = e => { const k = e.target.closest('[data-star]')?.dataset.star; if (k) { minStar = Number(k); render(); } };
 $('#chips').onclick = e => { const g = e.target.dataset.genre; if (g) { genre = g; render(); } };
 $('#list').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openDetail(places.find(p => String(p.id) === b.dataset.id)); };
 $('#add').onclick = () => openPlace();

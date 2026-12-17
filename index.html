@@ -21,7 +21,8 @@ h1{font-size:20px;margin:0}
 .row{flex-shrink:0;display:flex;gap:6px;padding:4px 14px}
 .row>button{flex:1;padding:0 2px;font-size:14px}
 #stars{overflow-x:auto}
-#stars>button{flex:1 0 auto;padding:0 12px}
+#stars>button{flex:1 0 auto;padding:0 12px;line-height:1.1}
+#stars small{display:block;font-size:9px;opacity:.7}
 .chips{display:flex;gap:4px;padding:4px 14px;overflow-x:auto;flex-shrink:0}
 .chips button{flex:1 0 auto;border-radius:22px;font-size:13px}
 #map{position:relative;height:34vh;flex-shrink:0;background:#e9efe8;overflow:hidden}
@@ -96,6 +97,6 @@ input[type=text],input[type=password],select,textarea{width:100%;border:1px soli
 <dialog id="zoom"><img alt="크게 보기"></dialog>
 
 <script src="config.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
