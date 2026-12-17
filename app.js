@@ -74,7 +74,7 @@ const walkMin = p => {
 const stars = n => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
 const hasAt = p => p.lat != null && p.lng != null;
 const fits = p => hasAt(p) && (mode === 'walk') === (walkMin(p) <= C.WALK_LIMIT_MIN);
-const visible = () => places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre) && (!minStar || p.my_rating >= minStar));
+const visible = () => places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre) && (!minStar || (minStar >= 3 ? p.my_rating >= minStar : p.my_rating === minStar)));
 const wayText = p => mode === 'walk' ? `도보 약 ${walkMin(p)}분` : p.parking ? '주차 ' + p.parking : '주차 미확인';
 const myStars = p => p.my_rating ? `맛 ${stars(p.my_rating)}` : '';
 
@@ -137,7 +137,9 @@ function render() {
   $('#chips').innerHTML = ['전체', ...GENRES].map(g => `<button data-genre="${g}" class="${genre === g ? 'on' : ''}">${g}</button>`).join('');
   $('#parks').hidden = mode !== 'car';
   $('#parks').innerHTML = [['전체','주차 전체'],['용이','주차 용이'],['불편','주차 불편']].map(([k, t]) => `<button data-park="${k}" class="${park === k ? 'on' : ''}">${t}</button>`).join('');
-  $('#stars').innerHTML = [[0,'별점 전체'],[5,'★5'],[4,'★4 이상'],[3,'★3 이상']].map(([k, t]) => `<button data-star="${k}" class="${minStar === k ? 'on' : ''}">${t}</button>`).join('');
+  const starX = $('#stars').scrollLeft;
+  $('#stars').innerHTML = [[0,'별점 전체'],[5,'★5'],[4,'★4 이상'],[3,'★3 이상'],[2,'★2'],[1,'★1']].map(([k, t]) => `<button data-star="${k}" class="${minStar === k ? 'on' : ''}">${t}</button>`).join('');
+  $('#stars').scrollLeft = starX;
   const list = visible();
   $('#list').innerHTML = list.map(p => {
     const photo = reviewsOf(p.id).flatMap(r => r.photos || [])[0];

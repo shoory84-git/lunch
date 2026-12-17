@@ -20,6 +20,8 @@ h1{font-size:20px;margin:0}
 [hidden]{display:none!important}
 .row{flex-shrink:0;display:flex;gap:6px;padding:4px 14px}
 .row>button{flex:1;padding:0 2px;font-size:14px}
+#stars{overflow-x:auto}
+#stars>button{flex:1 0 auto;padding:0 12px}
 .chips{display:flex;gap:4px;padding:4px 14px;overflow-x:auto;flex-shrink:0}
 .chips button{flex:1 0 auto;border-radius:22px;font-size:13px}
 #map{position:relative;height:34vh;flex-shrink:0;background:#e9efe8;overflow:hidden}
@@ -67,6 +69,7 @@ input[type=text],input[type=password],select,textarea{width:100%;border:1px soli
  .app{flex-direction:row}
  .panel{order:0;flex:0 0 400px;border-right:1px solid var(--line)}
  #map{order:1;flex:1;height:auto}
+ #stars>button{padding:0 2px}
  /* PC: 장르 버튼이 잘리지 않게 여러 줄로 */
  .chips{flex-wrap:wrap;overflow:visible;gap:6px;padding:6px 14px}
  .chips button{flex:0 0 auto;min-height:40px;padding:0 14px;font-size:14px}
