@@ -234,7 +234,7 @@ function openPlace(old) {
   let picked = null;
   const f = openForm(old ? '가게 수정' : '가게 등록', `
     <label for="name">가게명</label><input id="name" name="name" type="text" required maxlength="60">
-    ${db.search ? '<div class="actions"><button type="button" data-act="find">가게 찾기</button></div><div id="found"></div>' : ''}
+    ${db.search ? '<div class="actions"><button type="button" class="find-off" disabled>가게 찾기<small>넘 복잡해서 개발자가 잠시 미룸...언젠가 될수도</small></button></div>' : ''}
     <label for="address">주소</label><input id="address" name="address" type="text" required>
     <label for="genre">장르</label><select id="genre" name="genre">${GENRES.map(g => `<option>${g}</option>`).join('')}</select>
     <label for="menu">대표 메뉴</label><input id="menu" name="menu" type="text">
