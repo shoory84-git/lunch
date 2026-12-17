@@ -138,7 +138,7 @@ function render() {
   $('#parks').hidden = mode !== 'car';
   $('#parks').innerHTML = [['전체','주차 전체'],['용이','주차 용이'],['불편','주차 불편']].map(([k, t]) => `<button data-park="${k}" class="${park === k ? 'on' : ''}">${t}</button>`).join('');
   const starX = $('#stars').scrollLeft;
-  $('#stars').innerHTML = [[0,'별점 전체'],[5,'★5'],[4,'★4 이상'],[3,'★3 이상'],[2,'★2'],[1,'★1']].map(([k, t]) => `<button data-star="${k}" class="${minStar === k ? 'on' : ''}">${t}</button>`).join('');
+  $('#stars').innerHTML = [[0,'별점 전체'],[5,'★5'],[4,'★4+'],[3,'★3+'],[2,'★2'],[1,'★1']].map(([k, t]) => `<button data-star="${k}" class="${minStar === k ? 'on' : ''}">${t}</button>`).join('');
   $('#stars').scrollLeft = starX;
   const list = visible();
   $('#list').innerHTML = list.map(p => {
