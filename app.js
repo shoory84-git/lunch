@@ -193,9 +193,9 @@ const shrink = file => new Promise((ok, no) => {
   img.src = URL.createObjectURL(file);
 });
 const teamFields = () => LIVE ? `<label for="code">팀 암호</label><input id="code" name="code" type="password" required value="${esc(store.get('code', ''))}">` : '';
-function openForm(title, body, submit, label = '저장') {
+function openForm(title, body, submit, label = '저장', needCode = true) {
   const d = $('#form');
-  d.innerHTML = `<form><h2 style="margin:0">${title}</h2>${body}${teamFields()}
+  d.innerHTML = `<form><h2 style="margin:0">${title}</h2>${body}${needCode ? teamFields() : ''}
     <div class="actions"><button type="button" data-act="close">취소</button><button class="main" data-act="save">${label}</button></div></form>`;
   const f = $('form', d);
   $('[data-act=close]', d).onclick = () => d.close();
@@ -205,7 +205,7 @@ function openForm(title, body, submit, label = '저장') {
     try {
       const code = f.elements.code?.value || '';
       await submit(f, code);
-      if (LIVE) store.set('code', code);
+      if (LIVE && needCode) store.set('code', code);
       d.close(); await refresh();
     } catch (err) { alert(err.message); btn.disabled = false; }
   };
@@ -223,7 +223,7 @@ function openReview(p) {
       const author = f.elements.author.value.trim();
       await db.addReview(code, { place_id: p.id, author, comment: f.elements.comment.value.trim() }, await Promise.all(files.map(shrink)));
       store.set('author', author);
-    });
+    }, '저장', false);
 }
 function openDelete(p) {
   openForm(esc(p.name), `<p>이 가게를 삭제할까요?<br>후기도 함께 지워지고 되돌릴 수 없어요.</p>`,
@@ -315,14 +315,14 @@ $('#random').onclick = () => {
   lastPick = p.id; openDetail(p);
 };
 $('#mode-badge').textContent = LIVE ? '' : '예시 모드';
-// 주소 뒤에 #save-coords 를 붙여 한 번 열면 찾은 위치를 저장해, 다음부터 빨리 열린다
+// 주소로 새로 찾은 위치는 팀 암호가 기억된 기기에서 조용히 저장해, 다음부터 빨리 열린다 (암호를 묻지 않는다)
 async function saveCoords() {
-  if (!LIVE || location.hash !== '#save-coords') return;
-  const code = prompt('팀 암호');
-  if (!code) return;
-  for (const p of fresh) must(await sb.rpc('set_location', { code, place_id: p.id, lat: p.lat, lng: p.lng }));
-  const missing = places.filter(p => !hasAt(p)).map(p => p.name);
-  alert(`위치 ${fresh.length}곳 저장` + (missing.length ? `\n못 찾은 곳 ${missing.length}곳: ${missing.slice(0, 10).join(', ')}${missing.length > 10 ? ' …' : ''}\n이유: ${geoError}` : ''));
+  const code = store.get('code', '');
+  if (!LIVE || !code) return;
+  for (const p of fresh) {
+    const { error } = await sb.rpc('set_location', { code, place_id: p.id, lat: p.lat, lng: p.lng });
+    if (error) return console.warn('위치를 저장하지 못했어요', error.message);
+  }
 }
 try { await initMap(); await refresh(); await saveCoords(); }
 catch (e) { alert('데이터를 불러오지 못했어요: ' + e.message); }
