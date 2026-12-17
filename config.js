@@ -7,5 +7,5 @@ window.CONFIG = {
   OFFICE_NAME: "EBS",
   OFFICE_ADDRESS: "경기도 고양시 일산동구 한류월드로 281",
   OFFICE: { lat: 37.66, lng: 126.74 }, // 대략값. 지도 키를 넣으면 위 주소로 자동 보정
-  WALK_LIMIT_MIN: 10
+  WALK_LIMIT_MIN: 12
 };
