@@ -77,6 +77,19 @@ input[type=text],input[type=password],select,textarea{width:100%;border:1px soli
  .chips{flex-wrap:wrap;overflow:visible;gap:6px;padding:6px 14px}
  .chips button{flex:0 0 auto;min-height:40px;padding:0 14px;font-size:14px}
 }
+/* 색: 세이지 그린 파스텔. 맨 위 걸어서/차로만 진하게 */
+button{background:#f6faf7;border-color:#cfe0d6;color:#2c4a3e}
+button.on{background:#b9d8c8;border-color:#9cc5b1;color:#17382c;font-weight:700}
+#modes>button{background:#e3f0e9;border-color:#b9d8c8;font-weight:700}
+#modes>button.on{background:#24574a;border-color:#24574a;color:#fff}
+button.main{background:#a9d3bf;border-color:#8fc2aa;color:#133a2c}
+#add{background:#e3f0e9;border-color:#b9d8c8;font-weight:700}
+#detail .naver{background:#eef7ee;border-color:#a8d5ae;color:#2f6b45}
+#detail .close{background:#f6b8a2;border-color:#ee9f84;color:#5a2314}
+.del-review{background:#fff5f3;border-color:#f1c3b8;color:#a8432e}
+.find-off{background:#f1f4f2;border-color:#dde5e0;color:#8a928d}
+.office{background:#24574a}
+.item{background:#fff;border-color:var(--line)}
 </style>
 </head>
 <body>
@@ -89,7 +102,7 @@ input[type=text],input[type=password],select,textarea{width:100%;border:1px soli
     <div class="row" id="parks" hidden></div>
     <div class="chips" id="chips"></div>
     <div id="list"></div>
-    <div class="bottom"><button class="main" id="random">오늘 뭐 먹지? 골라주기</button></div>
+    <div class="bottom"><button class="main" id="random">랜덤 골라주기</button></div>
   </div>
 </div>
 <dialog id="detail"></dialog>
