@@ -111,12 +111,14 @@ const geocode = query => new Promise(ok => {
     ok(a ? { lat: +a.y, lng: +a.x } : null);
   });
 });
+// 별 모양 핀: 식당은 노랑, 카페는 하늘색, 안의 숫자가 맛 별점
+const pinStar = p => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><polygon points="12,1.5 15,8.6 22.5,9.2 16.8,14.1 18.6,21.5 12,17.6 5.4,21.5 7.2,14.1 1.5,9.2 9,8.6" fill="${p.genre === '카페' ? '#8ec5ea' : '#f5c518'}" stroke="#1d3a30" stroke-width="1.2" stroke-linejoin="round"/><text x="12" y="13.6" text-anchor="middle" dominant-baseline="central" font-size="9.5" font-weight="700" fill="#1d3a30">${p.my_rating || 0}</text></svg>`;
 function drawMap(all) {
   const list = all.filter(hasAt);
   if (map) {
     markers.forEach(m => m.setMap(null));
     markers = list.map(p => {
-      const m = new naver.maps.Marker({ map, position: new naver.maps.LatLng(p.lat, p.lng), title: p.name, icon: { content: `<button class="pin ${p.genre === '카페' ? 'cafe' : ''}">★</button>` } });
+      const m = new naver.maps.Marker({ map, position: new naver.maps.LatLng(p.lat, p.lng), title: p.name, icon: { content: `<button class="pin" aria-label="${esc(p.name)}">${pinStar(p)}</button>` } });
       naver.maps.Event.addListener(m, 'click', () => openDetail(p));
       return m;
     });
@@ -128,8 +130,8 @@ function drawMap(all) {
   el.innerHTML = `<span class="office" style="left:50%;top:50%">${esc(C.OFFICE_NAME)}</span>`;
   list.forEach(p => {
     const b = document.createElement('button');
-    b.className = 'pin' + (p.genre === '카페' ? ' cafe' : '');
-    b.textContent = '★';
+    b.className = 'pin';
+    b.innerHTML = pinStar(p);
     b.setAttribute('aria-label', p.name);
     b.style.left = 50 + (p.lng - office.lng) / span * 42 + '%';
     b.style.top = 50 - (p.lat - office.lat) / span * 40 + '%';
