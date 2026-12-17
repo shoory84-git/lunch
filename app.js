@@ -1,0 +1,303 @@
+(async () => {
+const C = window.CONFIG;
+const LIVE = !!(C.SUPABASE_URL && C.SUPABASE_ANON_KEY);
+const GENRES = ['한식','중식','일식','양식','분식','아시안','기타','카페'];
+const MODES = [['walk','걸어서'],['car','차로']];
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { alert('브라우저 저장 공간이 부족해요.'); } }
+};
+const load = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
+
+/* ---------- 저장소 ---------- */
+const SAMPLE = [
+  ['(예시) 국밥집 A','한식','순대국','1만원',.0022,-.0031,'용이'],
+  ['(예시) 중식당 B','중식','짬뽕','1만원대',-.0012,.0049,'용이'],
+  ['(예시) 돈카츠 C','일식','등심카츠','1만3천원',-.0036,.0012,'불편'],
+  ['(예시) 파스타 D','양식','런치세트','1만8천원',.0071,.0083,'용이'],
+  ['(예시) 분식 E','분식','김밥·라면','8천원',-.0024,-.0019,null],
+  ['(예시) 쌈밥집 F','한식','제육쌈밥','1만4천원',.0085,-.0094,'용이'],
+  ['(예시) 카페 G','카페','아메리카노','5천원',.0019,.0024,'불편']
+].map((r, i) => ({ id: i + 1, name: r[0], genre: r[1], menu: r[2], price: r[3], lat: C.OFFICE.lat + r[4], lng: C.OFFICE.lng + r[5], parking: r[6], my_rating: [4,5,4,3,null,5,null][i], address: '' }));
+
+let sb = null;
+if (LIVE) {
+  await load('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
+  sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+}
+const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
+const db = LIVE ? {
+  places: async () => must(await sb.from('places').select('*').order('name')),
+  reviews: async () => must(await sb.from('reviews').select('*').order('created_at', { ascending: false })),
+  addPlace: async (code, p) => must(await sb.rpc('add_place', { code, p })),
+  addReview: async (code, r, files) => {
+    const paths = [];
+    for (const blob of files) {
+      const path = must(await sb.rpc('create_upload_ticket', { code }));
+      must(await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' }));
+      paths.push(path);
+    }
+    must(await sb.rpc('add_review', { code, r: { ...r, photos: paths } }));
+  },
+  url: path => sb.storage.from('photos').getPublicUrl(path).data.publicUrl,
+  search: async (code, query) => must(await sb.functions.invoke('search-place', { body: { code, query } })).items
+} : {
+  places: async () => SAMPLE.concat(store.get('places', [])),
+  reviews: async () => store.get('reviews', []),
+  addPlace: async (code, p) => store.set('places', [...store.get('places', []), { ...p, id: Date.now() }]),
+  addReview: async (code, r, files) => {
+    const photos = await Promise.all(files.map(b => new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); })));
+    store.set('reviews', [{ ...r, photos, created_at: new Date().toISOString() }, ...store.get('reviews', [])]);
+  },
+  url: p => p,
+  search: null
+};
+
+/* ---------- 상태 ---------- */
+let places = [], reviews = [], mode = 'walk', genre = '전체', park = '전체', lastPick = null;
+let office = C.OFFICE;
+const reviewsOf = id => reviews.filter(r => String(r.place_id) === String(id));
+const walkMin = p => {
+  const rad = d => d * Math.PI / 180;
+  const a = Math.sin(rad(p.lat - office.lat) / 2) ** 2 + Math.cos(rad(office.lat)) * Math.cos(rad(p.lat)) * Math.sin(rad(p.lng - office.lng) / 2) ** 2;
+  return Math.max(1, Math.round(12742000 * Math.asin(Math.sqrt(a)) * 1.3 / 70)); // 직선거리x1.3, 분당 70m
+};
+const stars = n => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
+const score = p => {
+  const rs = reviewsOf(p.id).filter(r => r.rating);
+  if (!rs.length) return '평가 전';
+  const avg = rs.reduce((s, r) => s + r.rating, 0) / rs.length;
+  return `★ ${avg.toFixed(1)} (${rs.length})`;
+};
+const hasAt = p => p.lat != null && p.lng != null;
+const fits = p => hasAt(p) && (mode === 'walk') === (walkMin(p) <= C.WALK_LIMIT_MIN);
+const visible = () => places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre));
+const wayText = p => mode === 'walk' ? `도보 약 ${walkMin(p)}분` : p.parking ? '주차 ' + p.parking : '주차 미확인';
+const myStars = p => p.my_rating ? `맛 ${stars(p.my_rating)}` : '';
+
+/* ---------- 지도 ---------- */
+let map = null, markers = [];
+async function initMap() {
+  if (!C.NAVER_MAP_KEY) return;
+  try {
+    await load(`https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(C.NAVER_MAP_KEY)}&submodules=geocoder`);
+    map = new naver.maps.Map('map', { center: new naver.maps.LatLng(office.lat, office.lng), zoom: 15 });
+    const hit = await geocode(C.OFFICE_ADDRESS);
+    if (hit) { office = hit; map.setCenter(new naver.maps.LatLng(hit.lat, hit.lng)); }
+    new naver.maps.Marker({ map, position: new naver.maps.LatLng(office.lat, office.lng), icon: { content: `<div class="office">${esc(C.OFFICE_NAME)}</div>` } });
+  } catch (e) { console.warn('지도를 불러오지 못했어요', e); map = null; }
+}
+const geocode = query => new Promise(ok => {
+  const g = window.naver?.maps?.Service;
+  if (!g) return ok(null);
+  g.geocode({ query }, (status, res) => {
+    const a = status === g.Status.OK && res.v2.addresses[0];
+    ok(a ? { lat: +a.y, lng: +a.x } : null);
+  });
+});
+function drawMap(all) {
+  const list = all.filter(hasAt);
+  if (map) {
+    markers.forEach(m => m.setMap(null));
+    markers = list.map(p => {
+      const m = new naver.maps.Marker({ map, position: new naver.maps.LatLng(p.lat, p.lng), title: p.name, icon: { content: `<button class="pin ${p.genre === '카페' ? 'cafe' : ''}">★</button>` } });
+      naver.maps.Event.addListener(m, 'click', () => openDetail(p));
+      return m;
+    });
+    return;
+  }
+  // 지도 키가 없을 때: 회사를 가운데 둔 간이 약도
+  const el = $('#map');
+  const span = Math.max(.004, ...list.map(p => Math.max(Math.abs(p.lat - office.lat), Math.abs(p.lng - office.lng))));
+  el.innerHTML = `<span class="office" style="left:50%;top:50%">${esc(C.OFFICE_NAME)}</span>`;
+  list.forEach(p => {
+    const b = document.createElement('button');
+    b.className = 'pin' + (p.genre === '카페' ? ' cafe' : '');
+    b.textContent = '★';
+    b.setAttribute('aria-label', p.name);
+    b.style.left = 50 + (p.lng - office.lng) / span * 42 + '%';
+    b.style.top = 50 - (p.lat - office.lat) / span * 40 + '%';
+    b.onclick = () => openDetail(p);
+    el.append(b);
+  });
+}
+
+/* ---------- 화면 ---------- */
+function render() {
+  $('#modes').innerHTML = MODES.map(([k, t]) => `<button data-mode="${k}" class="${mode === k ? 'on' : ''}">${t}</button>`).join('');
+  $('#chips').innerHTML = ['전체', ...GENRES].map(g => `<button data-genre="${g}" class="${genre === g ? 'on' : ''}">${g}</button>`).join('');
+  $('#parks').hidden = mode !== 'car';
+  $('#parks').innerHTML = [['전체','주차 전체'],['용이','주차 용이'],['불편','주차 불편']].map(([k, t]) => `<button data-park="${k}" class="${park === k ? 'on' : ''}">${t}</button>`).join('');
+  const list = visible();
+  $('#list').innerHTML = list.map(p => {
+    const photo = reviewsOf(p.id).flatMap(r => r.photos || [])[0];
+    return `<button class="item" data-id="${esc(p.id)}">${photo ? `<img class="thumb" alt="" src="${esc(db.url(photo))}">` : '<span class="thumb"></span>'}
+      <span class="grow"><b>${esc(p.name)}</b><small>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}</small><small style="display:block">${[myStars(p), '팀 ' + score(p)].filter(Boolean).join(' · ')}</small></span><small>${wayText(p)}</small></button>`;
+  }).join('') || '<p>조건에 맞는 곳이 없어요.</p>';
+  drawMap(list);
+}
+
+/* ---------- 길 안내 ---------- */
+function navigate(p) {
+  const web = 'https://map.naver.com/p/search/' + encodeURIComponent(p.name + ' ' + (p.address || ''));
+  if (!hasAt(p) || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return window.open(web, '_blank', 'noopener');
+  const kind = mode === 'walk' ? 'walk' : 'car';
+  const t = setTimeout(() => { if (!document.hidden) location.href = web; }, 1800);
+  document.addEventListener('visibilitychange', () => clearTimeout(t), { once: true });
+  location.href = `nmap://route/${kind}?dlat=${p.lat}&dlng=${p.lng}&dname=${encodeURIComponent(p.name)}&appname=${encodeURIComponent(location.origin)}`;
+}
+
+/* ---------- 상세 ---------- */
+function openDetail(p) {
+  const d = $('#detail'), rs = reviewsOf(p.id);
+  d.innerHTML = `<h2 style="margin:0">${esc(p.name)}</h2>
+    <p>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}<br><b>${myStars(p)}</b><br>팀 후기 ${score(p)}<br>${hasAt(p) ? wayText(p) : ''}<br><small>${esc(p.address)}</small></p>
+    <div class="actions"><button class="main" data-act="nav">길 안내</button><button data-act="review">다녀왔어요</button></div>
+    ${rs.map(r => `<div class="review"><b>${esc(r.author)}</b> <span aria-label="별점 ${Number(r.rating)}점">${stars(Number(r.rating))}</span><br>${esc(r.comment)}
+      <div class="photos">${(r.photos || []).map(x => `<img alt="후기 사진" src="${esc(db.url(x))}">`).join('')}</div></div>`).join('') || '<p><small>아직 후기가 없어요.</small></p>'}
+    <div class="actions"><button data-act="close">닫기</button></div>`;
+  d.onclick = e => {
+    if (e.target.matches('.photos img')) { $('#zoom img').src = e.target.src; return $('#zoom').showModal(); }
+    const act = e.target.dataset.act;
+    if (act === 'close') d.close();
+    if (act === 'nav') navigate(p);
+    if (act === 'review') { d.close(); openReview(p); }
+  };
+  if (!d.open) d.showModal();
+}
+
+/* ---------- 입력 ---------- */
+const shrink = file => new Promise((ok, no) => {
+  const img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = img.width * k; c.height = img.height * k;
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(img.src);
+    c.toBlob(b => b ? ok(b) : no(new Error('사진 변환 실패')), 'image/jpeg', .8); // 다시 그리면서 촬영 위치 정보도 제거됨
+  };
+  img.onerror = () => no(new Error('이 사진 형식은 열 수 없어요'));
+  img.src = URL.createObjectURL(file);
+});
+const teamFields = () => LIVE ? `<label for="code">팀 암호</label><input id="code" name="code" type="password" required value="${esc(store.get('code', ''))}">` : '';
+function openForm(title, body, submit) {
+  const d = $('#form');
+  d.innerHTML = `<form><h2 style="margin:0">${title}</h2>${body}${teamFields()}
+    <div class="actions"><button type="button" data-act="close">취소</button><button class="main" data-act="save">저장</button></div></form>`;
+  const f = $('form', d);
+  $('[data-act=close]', d).onclick = () => d.close();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('[data-act=save]', d); btn.disabled = true;
+    try {
+      const code = f.elements.code?.value || '';
+      await submit(f, code);
+      if (LIVE) store.set('code', code);
+      d.close(); await refresh();
+    } catch (err) { alert(err.message); btn.disabled = false; }
+  };
+  d.showModal();
+  return f;
+}
+function openReview(p) {
+  openForm(esc(p.name), `
+    <label for="author">이름</label><input id="author" name="author" type="text" required maxlength="20" value="${esc(store.get('author', ''))}">
+    <label for="rating">별점</label><select id="rating" name="rating" required><option value="">선택하세요</option>${[5,4,3,2,1].map(n => `<option value="${n}">${stars(n)} ${n}점</option>`).join('')}</select>
+    <label for="comment">한줄평</label><input id="comment" name="comment" type="text" required maxlength="200">
+    <label for="photos">사진 (최대 3장, 얼굴·카드정보는 빼주세요)</label><input id="photos" name="photos" type="file" accept="image/*" multiple>`,
+    async (f, code) => {
+      const files = [...f.elements.photos.files];
+      if (files.length > 3) throw new Error('사진은 3장까지예요.');
+      const author = f.elements.author.value.trim();
+      await db.addReview(code, { place_id: p.id, author, comment: f.elements.comment.value.trim(), rating: Number(f.elements.rating.value) }, await Promise.all(files.map(shrink)));
+      store.set('author', author);
+    });
+}
+function openPlace() {
+  let picked = null;
+  const f = openForm('가게 등록', `
+    <label for="name">가게명</label><input id="name" name="name" type="text" required maxlength="60">
+    ${db.search ? '<div class="actions"><button type="button" data-act="find">가게 찾기</button></div><div id="found"></div>' : ''}
+    <label for="address">주소</label><input id="address" name="address" type="text" required>
+    <label for="genre">장르</label><select id="genre" name="genre">${GENRES.map(g => `<option>${g}</option>`).join('')}</select>
+    <label for="menu">대표 메뉴</label><input id="menu" name="menu" type="text">
+    <label for="price">가격대</label><input id="price" name="price" type="text">
+    <label for="parking">주차</label><select id="parking" name="parking"><option value="">미확인</option><option>용이</option><option>불편</option></select>
+    <label for="my_rating">맛 별점 (운영자 기준, 선택)</label><select id="my_rating" name="my_rating"><option value="">없음</option>${[5,4,3,2,1].map(n => `<option value="${n}">${stars(n)}</option>`).join('')}</select>`,
+    async (f, code) => {
+      const v = k => f.elements[k].value.trim();
+      let at = picked && picked.address === v('address') ? picked : await geocode(v('address'));
+      if (!at && !LIVE) at = { lat: office.lat + (Math.random() - .5) * .006, lng: office.lng + (Math.random() - .5) * .006 };
+      if (!at) throw new Error('주소의 위치를 찾지 못했어요. 도로명 주소를 확인해 주세요.');
+      await db.addPlace(code, { name: v('name'), address: v('address'), genre: v('genre'), menu: v('menu'), price: v('price'),
+        lat: at.lat, lng: at.lng, parking: f.elements.parking.value || null, my_rating: Number(f.elements.my_rating.value) || null });
+    });
+  const find = $('[data-act=find]', f);
+  if (find) find.onclick = async () => {
+    const box = $('#found', f);
+    try {
+      const items = await db.search(f.elements.code.value, f.elements.name.value);
+      box.innerHTML = items.length ? '' : '<p>검색 결과가 없어요.</p>';
+      items.forEach(it => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.style.cssText = 'width:100%;margin-top:4px;text-align:left';
+        b.textContent = `${it.name} · ${it.address}`;
+        b.onclick = () => {
+          picked = it;
+          f.elements.name.value = it.name; f.elements.address.value = it.address;
+          const c = it.category;
+          f.elements.genre.value = /카페/.test(c) ? '카페' : GENRES.find(g => c.includes(g)) || (/분식/.test(c) ? '분식' : /아시아|베트남|태국/.test(c) ? '아시안' : '기타');
+          box.innerHTML = '';
+        };
+        box.append(b);
+      });
+    } catch (err) { alert(err.message); }
+  };
+}
+
+/* ---------- 시작 ---------- */
+const found = new Map(); // 주소 → 좌표
+// 지번·도로명 번호 뒤의 층수, 가게명 등은 떼고 위치를 찾는다
+const lot = a => a.match(/^.*?[동읍면리로길]\s*\d+(-\d+)?/)?.[0] || a;
+let fresh = []; // 이번에 주소로 새로 찾은 곳
+async function refresh() {
+  [places, reviews] = await Promise.all([db.places(), db.reviews()]);
+  for (const p of places.filter(p => !hasAt(p) && p.address)) {
+    if (!found.has(p.address)) found.set(p.address, await geocode(lot(p.address)));
+    const at = found.get(p.address);
+    if (at) { Object.assign(p, at); fresh.push(p); }
+  }
+  render();
+}
+$('#modes').onclick = e => { const k = e.target.dataset.mode; if (k) { mode = k; render(); } };
+$('#parks').onclick = e => { const k = e.target.dataset.park; if (k) { park = k; render(); } };
+$('#chips').onclick = e => { const g = e.target.dataset.genre; if (g) { genre = g; render(); } };
+$('#list').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openDetail(places.find(p => String(p.id) === b.dataset.id)); };
+$('#add').onclick = openPlace;
+$('#zoom').onclick = () => $('#zoom').close();
+$('#random').onclick = () => {
+  const today = Date.now();
+  let pool = visible().filter(p => p.genre !== '카페');
+  const fresh = pool.filter(p => !reviewsOf(p.id).some(r => today - new Date(r.created_at) < 3 * 864e5)); // 최근 3일 방문 제외
+  if (fresh.length) pool = fresh;
+  if (pool.length > 1) pool = pool.filter(p => p.id !== lastPick);
+  if (!pool.length) return alert('조건에 맞는 식당이 없어요.');
+  const p = pool[Math.floor(Math.random() * pool.length)];
+  lastPick = p.id; openDetail(p);
+};
+$('#mode-badge').textContent = LIVE ? '' : '예시 모드';
+// 주소 뒤에 #save-coords 를 붙여 한 번 열면 찾은 위치를 저장해, 다음부터 빨리 열린다
+async function saveCoords() {
+  if (!LIVE || location.hash !== '#save-coords') return;
+  const code = prompt('팀 암호');
+  if (!code) return;
+  for (const p of fresh) must(await sb.rpc('set_location', { code, place_id: p.id, lat: p.lat, lng: p.lng }));
+  const missing = places.filter(p => !hasAt(p)).map(p => p.name);
+  alert(`위치 ${fresh.length}곳 저장` + (missing.length ? `\n못 찾은 곳: ${missing.join(', ')}` : ''));
+}
+try { await initMap(); await refresh(); await saveCoords(); }
+catch (e) { alert('데이터를 불러오지 못했어요: ' + e.message); }
+})();
