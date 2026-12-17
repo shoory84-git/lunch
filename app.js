@@ -34,6 +34,10 @@ const db = LIVE ? {
   addPlace: async (code, p) => must(await sb.rpc('add_place', { code, p })),
   updatePlace: async (code, id, p) => must(await sb.rpc('update_place', { code, place_id: id, p })),
   deletePlace: async (code, id) => must(await sb.rpc('delete_place', { code, place_id: id })),
+  suggestions: async () => must(await sb.from('suggestions').select('*').order('created_at', { ascending: false })),
+  addSuggestion: async r => must(await sb.rpc('add_suggestion', { r })),
+  updateSuggestion: async (code, id, r) => must(await sb.rpc('update_suggestion', { code, suggestion_id: id, r })),
+  deleteSuggestion: async (code, id) => must(await sb.rpc('delete_suggestion', { code, suggestion_id: id })),
   updateReview: async (code, id, r) => must(await sb.rpc('update_review', { code, review_id: id, r })),
   deleteReview: async (code, id) => must(await sb.rpc('delete_review', { code, review_id: id })),
   addReview: async (code, r, files) => {
@@ -61,6 +65,10 @@ const db = LIVE ? {
     store.set('reviews', [{ ...r, id: Date.now(), photos, created_at: new Date().toISOString() }, ...store.get('reviews', [])]);
   },
   url: p => p,
+  suggestions: async () => store.get('suggestions', []),
+  addSuggestion: async r => store.set('suggestions', [{ ...r, id: Date.now(), created_at: new Date().toISOString() }, ...store.get('suggestions', [])]),
+  updateSuggestion: async (code, id, r) => store.set('suggestions', store.get('suggestions', []).map(x => x.id === id ? { ...x, ...r } : x)),
+  deleteSuggestion: async (code, id) => store.set('suggestions', store.get('suggestions', []).filter(x => x.id !== id)),
   updateReview: async (code, id, r) => store.set('reviews', store.get('reviews', []).map(x => x.id === id ? { ...x, ...r } : x)),
   deleteReview: async (code, id) => store.set('reviews', store.get('reviews', []).filter(r => r.id !== id)),
   search: null
@@ -241,12 +249,12 @@ const shrink = file => new Promise((ok, no) => {
   img.src = URL.createObjectURL(file);
 });
 const teamFields = () => LIVE ? `<label for="code">팀 암호</label><input id="code" name="code" type="password" required value="${esc(store.get('code', ''))}">` : '';
-function openForm(title, body, submit, label = '저장', needCode = true) {
+function openForm(title, body, submit, label = '저장', needCode = true, reopen = null) {
   const d = $('#form');
   d.innerHTML = `<form><h2 style="margin:0">${title}</h2>${body}${needCode ? teamFields() : ''}
     <div class="actions"><button type="button" data-act="close">취소</button><button class="main" data-act="save">${label}</button></div></form>`;
   const f = $('form', d);
-  $('[data-act=close]', d).onclick = () => d.close();
+  $('[data-act=close]', d).onclick = () => { d.close(); if (reopen) reopen(); };
   f.onsubmit = async e => {
     e.preventDefault();
     const btn = $('[data-act=save]', d); btn.disabled = true;
@@ -254,7 +262,7 @@ function openForm(title, body, submit, label = '저장', needCode = true) {
       const code = f.elements.code?.value || '';
       await submit(f, code);
       if (LIVE && needCode) store.set('code', code);
-      d.close(); await refresh();
+      d.close(); await refresh(); if (reopen) reopen();
     } catch (err) { alert(err.message); btn.disabled = false; }
   };
   d.showModal();
@@ -323,6 +331,46 @@ function openPlace(old) {
     } catch (err) { alert(err.message); }
   };
 }
+
+/* ---------- 건의함 ---------- */
+async function openBoard() {
+  const d = $('#board');
+  let items = [], err = '';
+  try { items = await db.suggestions(); } catch (e) { err = e.message; }
+  const date = s => s ? new Date(s).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '';
+  d.innerHTML = `<h2 style="margin:0">건의함</h2>
+    <p><small>만들어 줬으면 하는 것, 바꿨으면 하는 것을 한 줄로 남겨주세요.</small></p>
+    <button class="main wide" data-act="new">+ 건의하기</button>
+    ${err ? `<p><small>불러오지 못했어요: ${esc(err)}</small></p>` : ''}
+    ${items.map(s => `<div class="review"><b>${esc(s.author)}</b> <small>${date(s.created_at)}</small>
+      <span class="rv-btns"><button data-act="edit" data-sid="${esc(s.id)}">수정</button><button class="del-review" data-act="del" data-sid="${esc(s.id)}">삭제</button></span><br>${esc(s.body)}</div>`).join('') || (err ? '' : '<p><small>아직 건의가 없어요.</small></p>')}
+    <button class="close" data-act="close">닫기</button>`;
+  d.onclick = e => {
+    const act = e.target.dataset.act; if (!act) return;
+    const s = items.find(x => String(x.id) === e.target.dataset.sid);
+    if (act === 'close') return d.close();
+    d.close();
+    const fields = `<label for="author">이름</label><input id="author" name="author" type="text" required maxlength="20">
+      <label for="body">건의 내용 (한 줄)</label><input id="body" name="body" type="text" required maxlength="200">`;
+    if (act === 'new') {
+      const f = openForm('건의하기', fields, async f => {
+        const author = f.elements.author.value.trim();
+        await db.addSuggestion({ author, body: f.elements.body.value.trim() });
+        store.set('author', author);
+      }, '등록', false, openBoard);
+      f.elements.author.value = store.get('author', '');
+    }
+    if (act === 'edit') {
+      const f = openForm('건의 수정', fields, async (f, code) => db.updateSuggestion(code, s.id,
+        { author: f.elements.author.value.trim(), body: f.elements.body.value.trim() }), '저장', true, openBoard);
+      f.elements.author.value = s.author; f.elements.body.value = s.body;
+    }
+    if (act === 'del') openForm('건의 삭제', `<p>${esc(s.author)}: ${esc(s.body)}<br>이 건의를 삭제할까요? 되돌릴 수 없어요.</p>`,
+      async (f, code) => db.deleteSuggestion(code, s.id), '삭제', true, openBoard);
+  };
+  if (!d.open) d.showModal();
+}
+$('#board-open').onclick = openBoard;
 
 /* ---------- 시작 ---------- */
 const found = new Map(); // 주소 → 좌표

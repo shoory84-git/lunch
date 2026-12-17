@@ -40,6 +40,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 label{display:block;font-size:13px;margin:10px 0 4px;color:var(--sub)}
 input[type=text],input[type=password],select,textarea{width:100%;border:1px solid #c5ccc7;border-radius:10px;padding:10px;background:#fff}
 .actions{display:flex;gap:8px;margin-top:14px}.actions>*{flex:1}
+#board .close{position:sticky;bottom:0;display:block;width:100%;min-height:48px;margin-top:8px;font-weight:700;box-shadow:0 0 0 4px #fff}
+#board .wide{width:100%}
+.tiny{min-height:32px;padding:0 10px;font-size:12px}
 #detail .close{position:sticky;bottom:0;display:block;width:100%;min-height:52px;margin-top:8px;background:#e8590c;border-color:#e8590c;color:#fff;font-size:17px;font-weight:700;box-shadow:0 0 0 4px #fff}
 .find-off{padding:6px 10px;background:#f3f5f3;color:#8a928d;cursor:default}
 .find-off small{display:block;font-size:11px;color:#e8590c}
@@ -86,7 +89,7 @@ button.on{background:#b9d8c8;border-color:#9cc5b1;color:#17382c;font-weight:700}
 button.main{background:#a9d3bf;border-color:#8fc2aa;color:#133a2c}
 #add{background:#e3f0e9;border-color:#b9d8c8;font-weight:700}
 #detail .naver{background:#eef7ee;border-color:#a8d5ae;color:#2f6b45}
-#detail .close{background:#f6b8a2;border-color:#ee9f84;color:#5a2314}
+#board .close,#detail .close{background:#f6b8a2;border-color:#ee9f84;color:#5a2314}
 .del-review{background:#fff5f3;border-color:#f1c3b8;color:#a8432e}
 .find-off{background:#f1f4f2;border-color:#dde5e0;color:#8a928d}
 .office{background:#24574a}
@@ -99,7 +102,7 @@ button.main{background:#a9d3bf;border-color:#8fc2aa;color:#133a2c}
 <div class="app">
   <div id="map" aria-label="지도"></div>
   <div class="panel">
-    <header><h1>오늘 점심 뭐먹지</h1><span><span class="badge" id="mode-badge"></span> <button id="add">+ 가게</button></span></header>
+    <header><h1>오늘 점심 뭐먹지</h1><span><span class="badge" id="mode-badge"></span> <button id="board-open" class="tiny">건의함</button> <button id="add">+ 가게</button></span></header>
     <div class="row"><input type="search" id="search" placeholder="상호명·대표 메뉴 검색" aria-label="상호명·대표 메뉴 검색"></div>
     <div class="row" id="modes"></div>
     <div class="row" id="stars"></div>
@@ -111,9 +114,10 @@ button.main{background:#a9d3bf;border-color:#8fc2aa;color:#133a2c}
 </div>
 <dialog id="detail"></dialog>
 <dialog id="form"></dialog>
+<dialog id="board"></dialog>
 <dialog id="zoom"><img alt="크게 보기"></dialog>
 
 <script src="config.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
