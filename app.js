@@ -1,7 +1,7 @@
 (async () => {
 const C = window.CONFIG;
 const LIVE = !!(C.SUPABASE_URL && C.SUPABASE_ANON_KEY);
-const GENRES = ['한식','중식','일식','양식','분식','아시안','기타','카페'];
+const GENRES = ['한식','중식','일식','양식','분식','아시안','브런치','기타','카페'];
 const MODES = [['walk','걸어서'],['car','차로']];
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
