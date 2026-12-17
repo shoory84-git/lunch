@@ -32,6 +32,8 @@ const db = LIVE ? {
   places: async () => must(await sb.from('places').select('*').order('name')),
   reviews: async () => must(await sb.from('reviews').select('*').order('created_at', { ascending: false })),
   addPlace: async (code, p) => must(await sb.rpc('add_place', { code, p })),
+  updatePlace: async (code, id, p) => must(await sb.rpc('update_place', { code, place_id: id, p })),
+  deletePlace: async (code, id) => must(await sb.rpc('delete_place', { code, place_id: id })),
   addReview: async (code, r, files) => {
     const paths = [];
     for (const blob of files) {
@@ -44,7 +46,12 @@ const db = LIVE ? {
   url: path => sb.storage.from('photos').getPublicUrl(path).data.publicUrl,
   search: async (code, query) => must(await sb.functions.invoke('search-place', { body: { code, query } })).items
 } : {
-  places: async () => SAMPLE.concat(store.get('places', [])),
+  places: async () => {
+    const gone = store.get('gone', []), edits = store.get('edits', {});
+    return SAMPLE.concat(store.get('places', [])).filter(p => !gone.includes(p.id)).map(p => ({ ...p, ...edits[p.id] }));
+  },
+  updatePlace: async (code, id, p) => store.set('edits', { ...store.get('edits', {}), [id]: p }),
+  deletePlace: async (code, id) => store.set('gone', [...store.get('gone', []), id]),
   reviews: async () => store.get('reviews', []),
   addPlace: async (code, p) => store.set('places', [...store.get('places', []), { ...p, id: Date.now() }]),
   addReview: async (code, r, files) => {
@@ -83,17 +90,23 @@ async function initMap() {
   if (!C.NAVER_MAP_KEY) return;
   try {
     await load(`https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(C.NAVER_MAP_KEY)}&submodules=geocoder`);
+    // 주소 찾기(geocoder)는 지도 뒤에 따로 로드되므로 준비될 때까지 기다린다
+    for (let i = 0; i < 100 && !window.naver?.maps?.Service?.geocode; i++) await new Promise(ok => setTimeout(ok, 100));
     map = new naver.maps.Map('map', { center: new naver.maps.LatLng(office.lat, office.lng), zoom: 15 });
     const hit = await geocode(C.OFFICE_ADDRESS);
     if (hit) { office = hit; map.setCenter(new naver.maps.LatLng(hit.lat, hit.lng)); }
     new naver.maps.Marker({ map, position: new naver.maps.LatLng(office.lat, office.lng), icon: { content: `<div class="office">${esc(C.OFFICE_NAME)}</div>` } });
   } catch (e) { console.warn('지도를 불러오지 못했어요', e); map = null; }
 }
+let geoError = ''; // 마지막으로 위치를 못 찾은 이유
 const geocode = query => new Promise(ok => {
   const g = window.naver?.maps?.Service;
-  if (!g) return ok(null);
+  if (!g?.geocode) { geoError = '주소 찾기 기능이 로드되지 않았어요'; return ok(null); }
+  const t = setTimeout(() => { geoError = '네이버 응답이 없어요'; ok(null); }, 5000);
   g.geocode({ query }, (status, res) => {
+    clearTimeout(t);
     const a = status === g.Status.OK && res.v2.addresses[0];
+    if (!a) geoError = status === g.Status.OK ? '주소 검색 결과가 없어요' : `네이버 주소 찾기 오류 (코드 ${status}${res?.error?.message ? ', ' + res.error.message : ''})`;
     ok(a ? { lat: +a.y, lng: +a.x } : null);
   });
 });
@@ -157,13 +170,15 @@ function openDetail(p) {
     <div class="actions"><button class="main" data-act="nav">길 안내</button><button data-act="review">다녀왔어요</button></div>
     ${rs.map(r => `<div class="review"><b>${esc(r.author)}</b> <span aria-label="별점 ${Number(r.rating)}점">${stars(Number(r.rating))}</span><br>${esc(r.comment)}
       <div class="photos">${(r.photos || []).map(x => `<img alt="후기 사진" src="${esc(db.url(x))}">`).join('')}</div></div>`).join('') || '<p><small>아직 후기가 없어요.</small></p>'}
-    <div class="actions"><button data-act="close">닫기</button></div>`;
+    <div class="actions"><button data-act="edit">수정</button><button data-act="delete">삭제</button><button data-act="close">닫기</button></div>`;
   d.onclick = e => {
     if (e.target.matches('.photos img')) { $('#zoom img').src = e.target.src; return $('#zoom').showModal(); }
     const act = e.target.dataset.act;
     if (act === 'close') d.close();
     if (act === 'nav') navigate(p);
     if (act === 'review') { d.close(); openReview(p); }
+    if (act === 'edit') { d.close(); openPlace(p); }
+    if (act === 'delete') { d.close(); openDelete(p); }
   };
   if (!d.open) d.showModal();
 }
@@ -183,10 +198,10 @@ const shrink = file => new Promise((ok, no) => {
   img.src = URL.createObjectURL(file);
 });
 const teamFields = () => LIVE ? `<label for="code">팀 암호</label><input id="code" name="code" type="password" required value="${esc(store.get('code', ''))}">` : '';
-function openForm(title, body, submit) {
+function openForm(title, body, submit, label = '저장') {
   const d = $('#form');
   d.innerHTML = `<form><h2 style="margin:0">${title}</h2>${body}${teamFields()}
-    <div class="actions"><button type="button" data-act="close">취소</button><button class="main" data-act="save">저장</button></div></form>`;
+    <div class="actions"><button type="button" data-act="close">취소</button><button class="main" data-act="save">${label}</button></div></form>`;
   const f = $('form', d);
   $('[data-act=close]', d).onclick = () => d.close();
   f.onsubmit = async e => {
@@ -216,9 +231,13 @@ function openReview(p) {
       store.set('author', author);
     });
 }
-function openPlace() {
+function openDelete(p) {
+  openForm(esc(p.name), `<p>이 가게를 삭제할까요?<br>후기도 함께 지워지고 되돌릴 수 없어요.</p>`,
+    async (f, code) => db.deletePlace(code, p.id), '삭제');
+}
+function openPlace(old) {
   let picked = null;
-  const f = openForm('가게 등록', `
+  const f = openForm(old ? '가게 수정' : '가게 등록', `
     <label for="name">가게명</label><input id="name" name="name" type="text" required maxlength="60">
     ${db.search ? '<div class="actions"><button type="button" data-act="find">가게 찾기</button></div><div id="found"></div>' : ''}
     <label for="address">주소</label><input id="address" name="address" type="text" required>
@@ -229,12 +248,17 @@ function openPlace() {
     <label for="my_rating">맛 별점 (운영자 기준, 선택)</label><select id="my_rating" name="my_rating"><option value="">없음</option>${[5,4,3,2,1].map(n => `<option value="${n}">${stars(n)}</option>`).join('')}</select>`,
     async (f, code) => {
       const v = k => f.elements[k].value.trim();
-      let at = picked && picked.address === v('address') ? picked : await geocode(v('address'));
+      const same = old && old.address === v('address') && hasAt(old); // 주소가 그대로면 위치도 그대로
+      let at = same ? old : picked && picked.address === v('address') ? picked : await geocode(lot(v('address')));
       if (!at && !LIVE) at = { lat: office.lat + (Math.random() - .5) * .006, lng: office.lng + (Math.random() - .5) * .006 };
+      if (!at && old && old.address === v('address')) at = { lat: null, lng: null };
       if (!at) throw new Error('주소의 위치를 찾지 못했어요. 도로명 주소를 확인해 주세요.');
-      await db.addPlace(code, { name: v('name'), address: v('address'), genre: v('genre'), menu: v('menu'), price: v('price'),
-        lat: at.lat, lng: at.lng, parking: f.elements.parking.value || null, my_rating: Number(f.elements.my_rating.value) || null });
+      const data = { name: v('name'), address: v('address'), genre: v('genre'), menu: v('menu'), price: v('price'),
+        lat: at.lat, lng: at.lng, parking: f.elements.parking.value || null, my_rating: Number(f.elements.my_rating.value) || null };
+      if (old) await db.updatePlace(code, old.id, data); else await db.addPlace(code, data);
+      found.clear();
     });
+  if (old) for (const k of ['name', 'address', 'genre', 'menu', 'price', 'parking', 'my_rating']) f.elements[k].value = old[k] ?? '';
   const find = $('[data-act=find]', f);
   if (find) find.onclick = async () => {
     const box = $('#found', f);
@@ -265,18 +289,25 @@ const lot = a => a.match(/^.*?[동읍면리로길]\s*\d+(-\d+)?/)?.[0] || a;
 let fresh = []; // 이번에 주소로 새로 찾은 곳
 async function refresh() {
   [places, reviews] = await Promise.all([db.places(), db.reviews()]);
-  for (const p of places.filter(p => !hasAt(p) && p.address)) {
+  render(); // 버튼과 목록을 먼저 보여준다
+  const todo = places.filter(p => !hasAt(p) && p.address);
+  let done = 0;
+  for (const p of todo) {
     if (!found.has(p.address)) found.set(p.address, await geocode(lot(p.address)));
     const at = found.get(p.address);
     if (at) { Object.assign(p, at); fresh.push(p); }
+    $('#mode-badge').textContent = `위치 찾는 중 ${++done}/${todo.length}`;
+    if (done % 20 === 0) render();
   }
-  render();
+  const missing = places.filter(p => !hasAt(p)).length;
+  $('#mode-badge').textContent = !LIVE ? '예시 모드' : missing ? `위치 못 찾음 ${missing}곳 · ${geoError}` : '';
+  if (todo.length) render();
 }
 $('#modes').onclick = e => { const k = e.target.dataset.mode; if (k) { mode = k; render(); } };
 $('#parks').onclick = e => { const k = e.target.dataset.park; if (k) { park = k; render(); } };
 $('#chips').onclick = e => { const g = e.target.dataset.genre; if (g) { genre = g; render(); } };
 $('#list').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openDetail(places.find(p => String(p.id) === b.dataset.id)); };
-$('#add').onclick = openPlace;
+$('#add').onclick = () => openPlace();
 $('#zoom').onclick = () => $('#zoom').close();
 $('#random').onclick = () => {
   const today = Date.now();
@@ -296,7 +327,7 @@ async function saveCoords() {
   if (!code) return;
   for (const p of fresh) must(await sb.rpc('set_location', { code, place_id: p.id, lat: p.lat, lng: p.lng }));
   const missing = places.filter(p => !hasAt(p)).map(p => p.name);
-  alert(`위치 ${fresh.length}곳 저장` + (missing.length ? `\n못 찾은 곳: ${missing.join(', ')}` : ''));
+  alert(`위치 ${fresh.length}곳 저장` + (missing.length ? `\n못 찾은 곳 ${missing.length}곳: ${missing.slice(0, 10).join(', ')}${missing.length > 10 ? ' …' : ''}\n이유: ${geoError}` : ''));
 }
 try { await initMap(); await refresh(); await saveCoords(); }
 catch (e) { alert('데이터를 불러오지 못했어요: ' + e.message); }
