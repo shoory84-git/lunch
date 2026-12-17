@@ -165,7 +165,8 @@ function openDetail(p) {
     <div class="actions"><button class="main" data-act="nav">길 안내</button><button data-act="review">다녀왔어요</button></div>
     ${rs.map(r => `<div class="review"><b>${esc(r.author)}</b><br>${esc(r.comment)}
       <div class="photos">${(r.photos || []).map(x => `<img alt="후기 사진" src="${esc(db.url(x))}">`).join('')}</div></div>`).join('') || '<p><small>아직 후기가 없어요.</small></p>'}
-    <div class="actions"><button data-act="edit">수정</button><button data-act="delete">삭제</button><button data-act="close">닫기</button></div>`;
+    <div class="actions"><button data-act="edit">수정</button><button data-act="delete">삭제</button></div>
+    <button class="close" data-act="close">닫기</button>`;
   d.onclick = e => {
     if (e.target.matches('.photos img')) { $('#zoom img').src = e.target.src; return $('#zoom').showModal(); }
     const act = e.target.dataset.act;
