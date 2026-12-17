@@ -65,7 +65,7 @@ const db = LIVE ? {
 };
 
 /* ---------- 상태 ---------- */
-let places = [], reviews = [], mode = 'walk', genre = '전체', park = '전체', minStar = 0, lastPick = null;
+let places = [], reviews = [], mode = 'walk', genre = '전체', park = '전체', minStar = 0, query = '', lastPick = null;
 let office = C.OFFICE;
 const reviewsOf = id => reviews.filter(r => String(r.place_id) === String(id));
 const walkMin = p => {
@@ -76,8 +76,11 @@ const walkMin = p => {
 const stars = n => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
 const hasAt = p => p.lat != null && p.lng != null;
 const fits = p => hasAt(p) && (mode === 'walk') === (walkMin(p) <= C.WALK_LIMIT_MIN);
-const visible = () => places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre) && (!minStar || (minStar < 0 ? !p.my_rating : minStar >= 3 ? p.my_rating >= minStar : p.my_rating === minStar)));
-const wayText = p => mode === 'walk' ? `도보 약 ${walkMin(p)}분` : p.parking ? '주차 ' + p.parking : '주차 미확인';
+const norm = s => String(s ?? '').replace(/\s+/g, '').toLowerCase();
+// 검색 중에는 걸어서/차로·별점·장르 필터와 상관없이 전체에서 찾는다
+const visible = () => query ? places.filter(p => norm(p.name).includes(query) || norm(p.menu).includes(query)) : places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre) && (!minStar || (minStar < 0 ? !p.my_rating : minStar >= 3 ? p.my_rating >= minStar : p.my_rating === minStar)));
+const isWalk = p => hasAt(p) && walkMin(p) <= C.WALK_LIMIT_MIN;
+const wayText = p => isWalk(p) ? `도보 약 ${walkMin(p)}분` : p.parking ? '주차 ' + p.parking : '주차 미확인';
 const myStars = p => p.my_rating ? `맛 ${stars(p.my_rating)}` : `맛 ${stars(0)} 미방문`;
 
 /* ---------- 지도 ---------- */
@@ -147,7 +150,7 @@ function render() {
     const photo = reviewsOf(p.id).flatMap(r => r.photos || [])[0];
     return `<button class="item" data-id="${esc(p.id)}">${photo ? `<img class="thumb" alt="" src="${esc(db.url(photo))}">` : '<span class="thumb"></span>'}
       <span class="grow"><b>${esc(p.name)}</b><small>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}</small><small style="display:block">${[myStars(p), reviewsOf(p.id).length ? `후기 ${reviewsOf(p.id).length}` : ''].filter(Boolean).join(' · ')}</small></span><small>${wayText(p)}</small></button>`;
-  }).join('') || '<p>조건에 맞는 곳이 없어요.</p>';
+  }).join('') || (query ? '<p>검색 결과가 없어요. 상호명이나 대표 메뉴로 찾아보세요.</p>' : '<p>조건에 맞는 곳이 없어요.</p>');
   drawMap(list);
 }
 
@@ -161,7 +164,7 @@ const naverUrl = p => {
 function navigate(p) {
   const web = naverUrl(p);
   if (!hasAt(p) || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return window.open(web, '_blank', 'noopener');
-  const kind = mode === 'walk' ? 'walk' : 'car';
+  const kind = isWalk(p) ? 'walk' : 'car';
   const t = setTimeout(() => { if (!document.hidden) location.href = web; }, 1800);
   document.addEventListener('visibilitychange', () => clearTimeout(t), { once: true });
   location.href = `nmap://route/${kind}?dlat=${p.lat}&dlng=${p.lng}&dname=${encodeURIComponent(p.name)}&appname=${encodeURIComponent(location.origin)}`;
@@ -255,7 +258,7 @@ function openPlace(old) {
     ${db.search ? '<div class="actions"><button type="button" class="find-off" disabled>가게 찾기<small>넘 복잡해서 개발자가 잠시 미룸...언젠가 될수도</small></button></div>' : ''}
     <label for="address">주소</label><input id="address" name="address" type="text" required>
     <label for="genre">장르</label><select id="genre" name="genre">${GENRES.map(g => `<option>${g}</option>`).join('')}</select>
-    <label for="menu">대표 메뉴</label><input id="menu" name="menu" type="text">
+    <label for="menu">대표 메뉴</label><input id="menu" name="menu" type="text" placeholder="예: 피자, 파스타 (검색에 쓰여요)">
     <label for="price">가격대</label><input id="price" name="price" type="text">
     <label for="parking">주차</label><select id="parking" name="parking"><option value="">미확인</option><option>용이</option><option>불편</option></select>
     <label for="my_rating">맛 별점 (관리자 기준, 선택)</label><select id="my_rating" name="my_rating"><option value="">${stars(0)} 미방문</option>${[5,4,3,2,1].map(n => `<option value="${n}">${stars(n)}</option>`).join('')}</select>`,
@@ -316,6 +319,7 @@ async function refresh() {
   $('#mode-badge').textContent = !LIVE ? '예시 모드' : missing ? `위치 못 찾음 ${missing}곳 · ${geoError}` : '';
   if (todo.length) render();
 }
+$('#search').oninput = e => { query = norm(e.target.value); render(); };
 $('#modes').onclick = e => { const k = e.target.dataset.mode; if (k) { mode = k; render(); } };
 $('#parks').onclick = e => { const k = e.target.dataset.park; if (k) { park = k; render(); } };
 $('#stars').onclick = e => { const k = e.target.closest('[data-star]')?.dataset.star; if (k) { minStar = Number(k); render(); } };
