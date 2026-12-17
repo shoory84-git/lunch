@@ -63,7 +63,7 @@ const db = LIVE ? {
 };
 
 /* ---------- 상태 ---------- */
-let places = [], reviews = [], mode = 'walk', genre = '전체', park = '전체', lastPick = null;
+let places = [], reviews = [], mode = 'walk', genre = '전체', park = '전체', minStar = 0, lastPick = null;
 let office = C.OFFICE;
 const reviewsOf = id => reviews.filter(r => String(r.place_id) === String(id));
 const walkMin = p => {
@@ -72,15 +72,9 @@ const walkMin = p => {
   return Math.max(1, Math.round(12742000 * Math.asin(Math.sqrt(a)) * 1.3 / 70)); // 직선거리x1.3, 분당 70m
 };
 const stars = n => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
-const score = p => {
-  const rs = reviewsOf(p.id).filter(r => r.rating);
-  if (!rs.length) return '평가 전';
-  const avg = rs.reduce((s, r) => s + r.rating, 0) / rs.length;
-  return `★ ${avg.toFixed(1)} (${rs.length})`;
-};
 const hasAt = p => p.lat != null && p.lng != null;
 const fits = p => hasAt(p) && (mode === 'walk') === (walkMin(p) <= C.WALK_LIMIT_MIN);
-const visible = () => places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre));
+const visible = () => places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre) && (!minStar || p.my_rating >= minStar));
 const wayText = p => mode === 'walk' ? `도보 약 ${walkMin(p)}분` : p.parking ? '주차 ' + p.parking : '주차 미확인';
 const myStars = p => p.my_rating ? `맛 ${stars(p.my_rating)}` : '';
 
@@ -143,11 +137,12 @@ function render() {
   $('#chips').innerHTML = ['전체', ...GENRES].map(g => `<button data-genre="${g}" class="${genre === g ? 'on' : ''}">${g}</button>`).join('');
   $('#parks').hidden = mode !== 'car';
   $('#parks').innerHTML = [['전체','주차 전체'],['용이','주차 용이'],['불편','주차 불편']].map(([k, t]) => `<button data-park="${k}" class="${park === k ? 'on' : ''}">${t}</button>`).join('');
+  $('#stars').innerHTML = [[0,'별점 전체'],[5,'★5'],[4,'★4 이상'],[3,'★3 이상']].map(([k, t]) => `<button data-star="${k}" class="${minStar === k ? 'on' : ''}">${t}</button>`).join('');
   const list = visible();
   $('#list').innerHTML = list.map(p => {
     const photo = reviewsOf(p.id).flatMap(r => r.photos || [])[0];
     return `<button class="item" data-id="${esc(p.id)}">${photo ? `<img class="thumb" alt="" src="${esc(db.url(photo))}">` : '<span class="thumb"></span>'}
-      <span class="grow"><b>${esc(p.name)}</b><small>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}</small><small style="display:block">${[myStars(p), '팀 ' + score(p)].filter(Boolean).join(' · ')}</small></span><small>${wayText(p)}</small></button>`;
+      <span class="grow"><b>${esc(p.name)}</b><small>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}</small><small style="display:block">${[myStars(p), reviewsOf(p.id).length ? `후기 ${reviewsOf(p.id).length}` : ''].filter(Boolean).join(' · ')}</small></span><small>${wayText(p)}</small></button>`;
   }).join('') || '<p>조건에 맞는 곳이 없어요.</p>';
   drawMap(list);
 }
@@ -166,9 +161,9 @@ function navigate(p) {
 function openDetail(p) {
   const d = $('#detail'), rs = reviewsOf(p.id);
   d.innerHTML = `<h2 style="margin:0">${esc(p.name)}</h2>
-    <p>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}<br><b>${myStars(p)}</b><br>팀 후기 ${score(p)}<br>${hasAt(p) ? wayText(p) : ''}<br><small>${esc(p.address)}</small></p>
+    <p>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}<br><b>${myStars(p)}</b><br>팀 후기 ${rs.length}개<br>${hasAt(p) ? wayText(p) : ''}<br><small>${esc(p.address)}</small></p>
     <div class="actions"><button class="main" data-act="nav">길 안내</button><button data-act="review">다녀왔어요</button></div>
-    ${rs.map(r => `<div class="review"><b>${esc(r.author)}</b> <span aria-label="별점 ${Number(r.rating)}점">${stars(Number(r.rating))}</span><br>${esc(r.comment)}
+    ${rs.map(r => `<div class="review"><b>${esc(r.author)}</b><br>${esc(r.comment)}
       <div class="photos">${(r.photos || []).map(x => `<img alt="후기 사진" src="${esc(db.url(x))}">`).join('')}</div></div>`).join('') || '<p><small>아직 후기가 없어요.</small></p>'}
     <div class="actions"><button data-act="edit">수정</button><button data-act="delete">삭제</button><button data-act="close">닫기</button></div>`;
   d.onclick = e => {
@@ -220,14 +215,13 @@ function openForm(title, body, submit, label = '저장') {
 function openReview(p) {
   openForm(esc(p.name), `
     <label for="author">이름</label><input id="author" name="author" type="text" required maxlength="20" value="${esc(store.get('author', ''))}">
-    <label for="rating">별점</label><select id="rating" name="rating" required><option value="">선택하세요</option>${[5,4,3,2,1].map(n => `<option value="${n}">${stars(n)} ${n}점</option>`).join('')}</select>
     <label for="comment">한줄평</label><input id="comment" name="comment" type="text" required maxlength="200">
     <label for="photos">사진 (최대 3장, 얼굴·카드정보는 빼주세요)</label><input id="photos" name="photos" type="file" accept="image/*" multiple>`,
     async (f, code) => {
       const files = [...f.elements.photos.files];
       if (files.length > 3) throw new Error('사진은 3장까지예요.');
       const author = f.elements.author.value.trim();
-      await db.addReview(code, { place_id: p.id, author, comment: f.elements.comment.value.trim(), rating: Number(f.elements.rating.value) }, await Promise.all(files.map(shrink)));
+      await db.addReview(code, { place_id: p.id, author, comment: f.elements.comment.value.trim() }, await Promise.all(files.map(shrink)));
       store.set('author', author);
     });
 }
@@ -245,7 +239,7 @@ function openPlace(old) {
     <label for="menu">대표 메뉴</label><input id="menu" name="menu" type="text">
     <label for="price">가격대</label><input id="price" name="price" type="text">
     <label for="parking">주차</label><select id="parking" name="parking"><option value="">미확인</option><option>용이</option><option>불편</option></select>
-    <label for="my_rating">맛 별점 (운영자 기준, 선택)</label><select id="my_rating" name="my_rating"><option value="">없음</option>${[5,4,3,2,1].map(n => `<option value="${n}">${stars(n)}</option>`).join('')}</select>`,
+    <label for="my_rating">맛 별점 (관리자 기준, 선택)</label><select id="my_rating" name="my_rating"><option value="">없음</option>${[5,4,3,2,1].map(n => `<option value="${n}">${stars(n)}</option>`).join('')}</select>`,
     async (f, code) => {
       const v = k => f.elements[k].value.trim();
       const same = old && old.address === v('address') && hasAt(old); // 주소가 그대로면 위치도 그대로
@@ -305,6 +299,7 @@ async function refresh() {
 }
 $('#modes').onclick = e => { const k = e.target.dataset.mode; if (k) { mode = k; render(); } };
 $('#parks').onclick = e => { const k = e.target.dataset.park; if (k) { park = k; render(); } };
+$('#stars').onclick = e => { const k = e.target.dataset.star; if (k) { minStar = Number(k); render(); } };
 $('#chips').onclick = e => { const g = e.target.dataset.genre; if (g) { genre = g; render(); } };
 $('#list').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openDetail(places.find(p => String(p.id) === b.dataset.id)); };
 $('#add').onclick = () => openPlace();
