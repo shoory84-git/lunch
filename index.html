@@ -44,6 +44,9 @@ input[type=text],input[type=password],select,textarea{width:100%;border:1px soli
 #board .close{position:sticky;bottom:0;display:block;width:100%;min-height:48px;margin-top:8px;font-weight:700;box-shadow:0 0 0 4px #fff}
 #board .wide{width:100%}
 .tiny{min-height:32px;padding:0 10px;font-size:12px}
+#detail{position:relative;isolation:isolate}
+.hero{position:absolute;z-index:-1;top:0;right:0;width:58%;height:200px;background-size:cover;background-position:center;pointer-events:none}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(to right,#fff 0,rgba(255,255,255,.55) 35%,rgba(255,255,255,0) 100%),linear-gradient(to top,#fff 0,rgba(255,255,255,0) 60%)}
 #detail .next{display:block;width:100%;min-height:46px;margin:0 0 10px;background:#f6b8a2;border-color:#ee9f84;color:#5a2314;font-weight:700}
 #detail .close{position:sticky;bottom:0;display:block;width:100%;min-height:52px;margin-top:8px;background:#e8590c;border-color:#e8590c;color:#fff;font-size:17px;font-weight:700;box-shadow:0 0 0 4px #fff}
 .find-off{padding:6px 10px;background:#f3f5f3;color:#8a928d;cursor:default}
@@ -120,6 +123,6 @@ button.main{background:#a9d3bf;border-color:#8fc2aa;color:#133a2c}
 <dialog id="zoom"><img alt="크게 보기"></dialog>
 
 <script src="config.js"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

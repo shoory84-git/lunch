@@ -198,7 +198,8 @@ function navigate(p) {
 /* ---------- 상세 ---------- */
 function openDetail(p, rand = false) {
   const d = $('#detail'), rs = reviewsOf(p.id);
-  d.innerHTML = `${rand ? '<button class="next" data-act="again">마음에 안 들어요, 다른 곳 뽑기</button>' : ''}<h2 style="margin:0">${esc(p.name)}</h2>
+  const shot = rs.flatMap(r => r.photos || [])[0];
+  d.innerHTML = `${shot ? '<div class="hero" aria-hidden="true"></div>' : ''}${rand ? '<button class="next" data-act="again">마음에 안 들어요, 다른 곳 뽑기</button>' : ''}<h2 style="margin:0">${esc(p.name)}</h2>
     <p>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}<br><b>${myStars(p)}</b><br>팀 후기 ${rs.length}개<br>${hasAt(p) ? wayText(p) : ''}<br><small>${esc(p.address)}</small></p>
     <div class="actions"><button class="main" data-act="nav">길 안내</button><button data-act="review">다녀왔어요</button></div>
     <button class="naver" data-act="info">네이버에서 사진·메뉴 보기</button>
@@ -206,6 +207,7 @@ function openDetail(p, rand = false) {
       <div class="photos">${(r.photos || []).map(x => `<img alt="후기 사진" src="${esc(db.url(x))}">`).join('')}</div></div>`).join('') || '<p><small>아직 후기가 없어요.</small></p>'}
     <div class="actions"><button data-act="edit">수정</button><button data-act="delete">삭제</button></div>
     <button class="close" data-act="close">닫기</button>`;
+  if (shot) $('.hero', d).style.backgroundImage = `url("${db.url(shot)}")`;
   d.onclick = e => {
     if (e.target.matches('.photos img')) { $('#zoom img').src = e.target.src; return $('#zoom').showModal(); }
     const act = e.target.dataset.act;
