@@ -34,6 +34,7 @@ const db = LIVE ? {
   addPlace: async (code, p) => must(await sb.rpc('add_place', { code, p })),
   updatePlace: async (code, id, p) => must(await sb.rpc('update_place', { code, place_id: id, p })),
   deletePlace: async (code, id) => must(await sb.rpc('delete_place', { code, place_id: id })),
+  stats: async code => must(await sb.rpc('get_stats', { code, days: 30 })),
   suggestions: async () => must(await sb.from('suggestions').select('*').order('created_at', { ascending: false })),
   addSuggestion: async r => must(await sb.rpc('add_suggestion', { r })),
   updateSuggestion: async (code, id, r) => must(await sb.rpc('update_suggestion', { code, suggestion_id: id, r })),
@@ -65,6 +66,7 @@ const db = LIVE ? {
     store.set('reviews', [{ ...r, id: Date.now(), photos, created_at: new Date().toISOString() }, ...store.get('reviews', [])]);
   },
   url: p => p,
+  stats: async () => { throw new Error('예시 모드에서는 통계가 없어요'); },
   suggestions: async () => store.get('suggestions', []),
   addSuggestion: async r => store.set('suggestions', [{ ...r, id: Date.now(), created_at: new Date().toISOString() }, ...store.get('suggestions', [])]),
   updateSuggestion: async (code, id, r) => store.set('suggestions', store.get('suggestions', []).map(x => x.id === id ? { ...x, ...r } : x)),
@@ -73,6 +75,10 @@ const db = LIVE ? {
   deleteReview: async (code, id) => store.set('reviews', store.get('reviews', []).filter(r => r.id !== id)),
   search: null
 };
+
+/* ---------- 사용 기록 (이름·위치 없이, 기기별 임의 번호만) ---------- */
+const vid = (() => { let v = store.get('vid', ''); if (!v) { v = crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now(); store.set('vid', v); } return v; })();
+const track = (kind, x = {}) => { if (LIVE) try { sb.rpc('log_event', { e: { kind, visitor: vid, ...x } }).then(() => {}, () => {}); } catch {} };
 
 /* ---------- 상태 ---------- */
 let places = [], reviews = [], mode = 'walk', genre = '전체', park = '전체', minStar = 0, query = '', lastPick = null;
@@ -197,6 +203,7 @@ function navigate(p) {
 
 /* ---------- 상세 ---------- */
 function openDetail(p, rand = false) {
+  track('open_place', { place_id: p.id });
   const d = $('#detail'), rs = reviewsOf(p.id);
   const shot = rs.flatMap(r => r.photos || [])[0];
   d.innerHTML = `${shot ? '<div class="hero" aria-hidden="true"></div>' : ''}${rand ? '<button class="next" data-act="again">마음에 안 들어요, 다른 곳 뽑기</button>' : ''}<h2 style="margin:0">${esc(p.name)}</h2>
@@ -212,9 +219,9 @@ function openDetail(p, rand = false) {
     if (e.target.matches('.photos img')) { $('#zoom img').src = e.target.src; return $('#zoom').showModal(); }
     const act = e.target.dataset.act;
     if (act === 'close') d.close();
-    if (act === 'nav') navigate(p);
-    if (act === 'again') { const q = pickRandom(false); if (q) { openDetail(q, true); d.scrollTop = 0; } }
-    if (act === 'info') window.open(naverUrl(p), '_blank', 'noopener');
+    if (act === 'nav') { track('nav', { place_id: p.id }); navigate(p); }
+    if (act === 'again') { track('random'); const q = pickRandom(false); if (q) { openDetail(q, true); d.scrollTop = 0; } }
+    if (act === 'info') track('naver', { place_id: p.id }), window.open(naverUrl(p), '_blank', 'noopener');
     if (act === 'review') { d.close(); openReview(p); }
     if (act === 'edit') { d.close(); openPlace(p); }
     if (act === 'delete') { d.close(); openDelete(p); }
@@ -338,6 +345,7 @@ function openPlace(old) {
 /* ---------- 건의함 ---------- */
 async function openBoard() {
   const d = $('#board');
+  track('board');
   let items = [], err = '';
   try { items = await db.suggestions(); } catch (e) { err = e.message; }
   const date = s => s ? new Date(s).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '';
@@ -345,6 +353,7 @@ async function openBoard() {
     <p><small>만들어 줬으면 하는 것, 바꿨으면 하는 것을 한 줄로 남겨주세요.</small></p>
     <button class="main wide" data-act="new">+ 건의하기</button>
     ${err ? `<p><small>불러오지 못했어요: ${esc(err)}</small></p>` : ''}
+    <p style="text-align:right;margin:8px 0 0"><button class="tiny" data-act="stats">운영자 통계</button></p>
     ${items.map(s => `<div class="review"><b>${esc(s.author)}</b> <small>${date(s.created_at)}</small>
       <span class="rv-btns"><button data-act="edit" data-sid="${esc(s.id)}">수정</button><button class="del-review" data-act="del" data-sid="${esc(s.id)}">삭제</button></span><br>${esc(s.body)}</div>`).join('') || (err ? '' : '<p><small>아직 건의가 없어요.</small></p>')}
     <button class="close" data-act="close">닫기</button>`;
@@ -353,6 +362,7 @@ async function openBoard() {
     const s = items.find(x => String(x.id) === e.target.dataset.sid);
     if (act === 'close') return d.close();
     d.close();
+    if (act === 'stats') return openStats();
     const fields = `<label for="author">이름</label><input id="author" name="author" type="text" required maxlength="20">
       <label for="body">건의 내용 (한 줄)</label><input id="body" name="body" type="text" required maxlength="200">`;
     if (act === 'new') {
@@ -371,6 +381,26 @@ async function openBoard() {
     if (act === 'del') openForm('건의 삭제', `<p>${esc(s.author)}: ${esc(s.body)}<br>이 건의를 삭제할까요? 되돌릴 수 없어요.</p>`,
       async (f, code) => db.deleteSuggestion(code, s.id), '삭제', true, openBoard);
   };
+  if (!d.open) d.showModal();
+}
+const KIND_NAMES = { visit: '앱 열기', open_place: '가게 열어보기', random: '랜덤 뽑기', search: '검색', nav: '길 안내', naver: '네이버 보기', board: '건의함 열기' };
+function openStats() {
+  let got = null;
+  openForm('운영자 통계', '<p><small>팀 암호를 넣으면 최근 30일 사용량을 볼 수 있어요.</small></p>',
+    async (f, code) => { got = await db.stats(code); }, '보기', true, () => { if (got) showStats(got); });
+}
+function showStats(s) {
+  const d = $('#board'), daily = s.daily || [], max = Math.max(1, ...daily.map(x => x.visitors));
+  const list = (rows, name, unit = '회') => rows.length ? rows.map(r => `<div class="srow"><span>${esc(name(r))}</span><b>${r.n}${unit}</b></div>`).join('') : '<p><small>아직 기록이 없어요.</small></p>';
+  d.innerHTML = `<h2 style="margin:0">운영자 통계 <small>최근 ${s.days}일</small></h2>
+    <div class="sgrid"><div><b>${s.visitors}</b><small>방문한 기기</small></div><div><b>${s.visits}</b><small>앱 열기</small></div><div><b>${(s.visits / s.days).toFixed(1)}</b><small>하루 평균</small></div></div>
+    <h3>날짜별 방문 기기</h3>
+    ${daily.slice(-14).map(x => `<div class="srow"><span>${esc(x.d.slice(5))}</span><i style="width:${Math.max(4, x.visitors / max * 42)}%"></i><b>${x.visitors}</b></div>`).join('') || '<p><small>아직 기록이 없어요.</small></p>'}
+    <h3>기능별 사용</h3>${list(Object.entries(KIND_NAMES).map(([k, t]) => ({ t, n: (s.kinds || {})[k] || 0 })), r => r.t)}
+    <h3>많이 열어본 가게</h3>${list(s.top_places || [], r => r.name)}
+    <h3>찾았는데 없던 검색어</h3>${list(s.misses || [], r => r.term)}
+    <button class="close" data-act="close">닫기</button>`;
+  d.onclick = e => { if (e.target.dataset.act === 'close') d.close(); };
   if (!d.open) d.showModal();
 }
 $('#board-open').onclick = openBoard;
@@ -402,7 +432,13 @@ const goHome = () => {
 };
 $('#home').onclick = goHome;
 $('#home').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); } };
-$('#search').oninput = e => { query = norm(e.target.value); render(); };
+let searchTimer = 0;
+$('#search').oninput = e => {
+  query = norm(e.target.value); render();
+  clearTimeout(searchTimer);
+  const raw = e.target.value.trim();
+  if (raw) searchTimer = setTimeout(() => { track('search'); if (!visible().length) track('search_miss', { term: raw }); }, 1500);
+};
 $('#modes').onclick = e => { const k = e.target.dataset.mode; if (k) { mode = k; render(); } };
 $('#parks').onclick = e => { const k = e.target.dataset.park; if (k) { park = k; render(); } };
 $('#stars').onclick = e => { const k = e.target.closest('[data-star]')?.dataset.star; if (k) { minStar = Number(k); render(); } };
@@ -425,7 +461,7 @@ function pickRandom(newRound) {
   seen.add(p.id); lastPick = p.id;
   return p;
 }
-$('#random').onclick = () => { const p = pickRandom(true); if (p) openDetail(p, true); };
+$('#random').onclick = () => { track('random'); const p = pickRandom(true); if (p) openDetail(p, true); };
 $('#mode-badge').textContent = LIVE ? '' : '예시 모드';
 // 주소로 새로 찾은 위치는 팀 암호가 기억된 기기에서 조용히 저장해, 다음부터 빨리 열린다 (암호를 묻지 않는다)
 async function saveCoords() {
@@ -436,6 +472,7 @@ async function saveCoords() {
     if (error) return console.warn('위치를 저장하지 못했어요', error.message);
   }
 }
+track('visit');
 try { await initMap(); await refresh(); await saveCoords(); }
 catch (e) { alert('데이터를 불러오지 못했어요: ' + e.message); }
 })();

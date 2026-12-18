@@ -43,6 +43,14 @@ input[type=text],input[type=password],select,textarea{width:100%;border:1px soli
 .actions{display:flex;gap:8px;margin-top:14px}.actions>*{flex:1}
 #board .close{position:sticky;bottom:0;display:block;width:100%;min-height:48px;margin-top:8px;font-weight:700;box-shadow:0 0 0 4px #fff}
 #board .wide{width:100%}
+#board h3{font-size:14px;margin:14px 0 4px}
+.srow{display:flex;align-items:center;gap:8px;font-size:14px;padding:3px 0}
+.srow span{flex:0 0 38%}
+.srow i{height:8px;border-radius:4px;background:#9cc5b1;flex:none}
+.srow b{margin-left:auto}
+.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.sgrid div{background:#eef5f0;border-radius:10px;padding:10px;text-align:center}
+.sgrid b{display:block;font-size:22px}
 .tiny{min-height:32px;padding:0 10px;font-size:12px}
 #detail{position:relative;isolation:isolate}
 .hero{position:absolute;z-index:-1;top:0;right:0;width:58%;height:200px;background-size:cover;background-position:center;pointer-events:none}
@@ -123,6 +131,6 @@ button.main{background:#a9d3bf;border-color:#8fc2aa;color:#133a2c}
 <dialog id="zoom"><img alt="크게 보기"></dialog>
 
 <script src="config.js"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
