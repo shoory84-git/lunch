@@ -88,7 +88,7 @@ const hasAt = p => p.lat != null && p.lng != null;
 const fits = p => hasAt(p) && (mode === 'walk') === (walkMin(p) <= C.WALK_LIMIT_MIN);
 const norm = s => String(s ?? '').replace(/\s+/g, '').toLowerCase();
 // 검색 중에는 걸어서/차로·별점·장르 필터와 상관없이 전체에서 찾는다
-const visible = () => query ? places.filter(p => norm(p.name).includes(query) || norm(p.menu).includes(query)) : places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre) && (!minStar || (minStar < 0 ? !p.my_rating : minStar >= 3 ? p.my_rating >= minStar : p.my_rating === minStar)));
+const visible = () => query ? places.filter(p => norm(p.name).includes(query) || norm(p.menu).includes(query)) : places.filter(p => fits(p) && (mode !== 'car' || park === '전체' || p.parking === park) && (genre === '전체' || p.genre === genre) && (!minStar || (minStar < 0 ? !p.my_rating : p.my_rating >= minStar)));
 const isWalk = p => hasAt(p) && walkMin(p) <= C.WALK_LIMIT_MIN;
 const wayText = p => isWalk(p) ? `도보 약 ${walkMin(p)}분` : p.parking ? '주차 ' + p.parking : '주차 미확인';
 const myStars = p => p.my_rating ? `맛 ${stars(p.my_rating)}` : `맛 ${stars(0)} 미방문`;
@@ -168,7 +168,7 @@ function render() {
   $('#parks').hidden = mode !== 'car';
   $('#parks').innerHTML = [['전체','주차 전체'],['용이','주차 용이'],['불편','주차 불편']].map(([k, t]) => `<button data-park="${k}" class="${park === k ? 'on' : ''}">${t}</button>`).join('');
   const starX = $('#stars').scrollLeft;
-  $('#stars').innerHTML = [[0,'별점 전체'],[5,'★5'],[4,'★4+'],[3,'★3+'],[2,'★2'],[1,'★1'],[-1,'★0<small>미방문</small>']].map(([k, t]) => `<button data-star="${k}" class="${minStar === k ? 'on' : ''}">${t}</button>`).join('');
+  $('#stars').innerHTML = [[0,'별점 전체'],[5,'★5'],[4,'★4+'],[3,'★3+'],[2,'★2+'],[1,'★1+'],[-1,'★0<small>미방문</small>']].map(([k, t]) => `<button data-star="${k}" class="${minStar === k ? 'on' : ''}">${t}</button>`).join('');
   $('#stars').scrollLeft = starX;
   const list = visible();
   $('#list').innerHTML = list.map(p => {
