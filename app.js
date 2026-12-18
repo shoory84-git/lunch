@@ -196,9 +196,9 @@ function navigate(p) {
 }
 
 /* ---------- 상세 ---------- */
-function openDetail(p) {
+function openDetail(p, rand = false) {
   const d = $('#detail'), rs = reviewsOf(p.id);
-  d.innerHTML = `<h2 style="margin:0">${esc(p.name)}</h2>
+  d.innerHTML = `${rand ? '<button class="next" data-act="again">마음에 안 들어요, 다른 곳 뽑기</button>' : ''}<h2 style="margin:0">${esc(p.name)}</h2>
     <p>${esc([p.genre, p.menu, p.price].filter(Boolean).join(' · '))}<br><b>${myStars(p)}</b><br>팀 후기 ${rs.length}개<br>${hasAt(p) ? wayText(p) : ''}<br><small>${esc(p.address)}</small></p>
     <div class="actions"><button class="main" data-act="nav">길 안내</button><button data-act="review">다녀왔어요</button></div>
     <button class="naver" data-act="info">네이버에서 사진·메뉴 보기</button>
@@ -211,6 +211,7 @@ function openDetail(p) {
     const act = e.target.dataset.act;
     if (act === 'close') d.close();
     if (act === 'nav') navigate(p);
+    if (act === 'again') { const q = pickRandom(false); if (q) { openDetail(q, true); d.scrollTop = 0; } }
     if (act === 'info') window.open(naverUrl(p), '_blank', 'noopener');
     if (act === 'review') { d.close(); openReview(p); }
     if (act === 'edit') { d.close(); openPlace(p); }
@@ -407,16 +408,22 @@ $('#chips').onclick = e => { const g = e.target.dataset.genre; if (g) { genre = 
 $('#list').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openDetail(places.find(p => String(p.id) === b.dataset.id)); };
 $('#add').onclick = () => openPlace();
 $('#zoom').onclick = () => $('#zoom').close();
-$('#random').onclick = () => {
+// 랜덤 고르기: 이번 판에 이미 나온 곳은 빼고, 다 나오면 처음부터 다시
+let seen = new Set();
+function pickRandom(newRound) {
+  if (newRound) seen = new Set();
   const today = Date.now();
   let pool = visible().filter(p => p.genre !== '카페');
   const fresh = pool.filter(p => !reviewsOf(p.id).some(r => today - new Date(r.created_at) < 3 * 864e5)); // 최근 3일 방문 제외
   if (fresh.length) pool = fresh;
-  if (pool.length > 1) pool = pool.filter(p => p.id !== lastPick);
-  if (!pool.length) return alert('조건에 맞는 식당이 없어요.');
-  const p = pool[Math.floor(Math.random() * pool.length)];
-  lastPick = p.id; openDetail(p);
-};
+  if (!pool.length) { alert('조건에 맞는 식당이 없어요.'); return null; }
+  let rest = pool.filter(p => !seen.has(p.id));
+  if (!rest.length) { seen = new Set([lastPick]); rest = pool.filter(p => !seen.has(p.id)); if (!rest.length) rest = pool; }
+  const p = rest[Math.floor(Math.random() * rest.length)];
+  seen.add(p.id); lastPick = p.id;
+  return p;
+}
+$('#random').onclick = () => { const p = pickRandom(true); if (p) openDetail(p, true); };
 $('#mode-badge').textContent = LIVE ? '' : '예시 모드';
 // 주소로 새로 찾은 위치는 팀 암호가 기억된 기기에서 조용히 저장해, 다음부터 빨리 열린다 (암호를 묻지 않는다)
 async function saveCoords() {
