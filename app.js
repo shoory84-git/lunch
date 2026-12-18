@@ -393,6 +393,12 @@ async function refresh() {
   $('#mode-badge').textContent = !LIVE ? '예시 모드' : missing ? `위치 못 찾음 ${missing}곳 · ${geoError}` : '';
   if (todo.length) render();
 }
+const goHome = () => {
+  mode = 'walk'; genre = '전체'; park = '전체'; minStar = 0; query = '';
+  $('#search').value = ''; render(); $('#list').scrollTop = 0; window.scrollTo(0, 0);
+};
+$('#home').onclick = goHome;
+$('#home').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); } };
 $('#search').oninput = e => { query = norm(e.target.value); render(); };
 $('#modes').onclick = e => { const k = e.target.dataset.mode; if (k) { mode = k; render(); } };
 $('#parks').onclick = e => { const k = e.target.dataset.park; if (k) { park = k; render(); } };

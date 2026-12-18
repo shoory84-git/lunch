@@ -35,6 +35,7 @@ h1{font-size:20px;margin:0}
 .thumb{width:52px;height:52px;border-radius:10px;object-fit:cover;background:#eef1ef;flex-shrink:0}
 .bottom{flex-shrink:0;padding:8px 14px 12px;border-top:1px solid var(--line)}
 .bottom button{width:100%;min-height:52px;font-size:16px}
+#home{cursor:pointer}
 dialog{border:0;border-radius:18px;padding:18px;width:min(440px,94vw);max-height:90vh}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 label{display:block;font-size:13px;margin:10px 0 4px;color:var(--sub)}
@@ -102,7 +103,7 @@ button.main{background:#a9d3bf;border-color:#8fc2aa;color:#133a2c}
 <div class="app">
   <div id="map" aria-label="지도"></div>
   <div class="panel">
-    <header><h1>오늘 점심 뭐먹지</h1><span><span class="badge" id="mode-badge"></span> <button id="board-open" class="tiny">건의함</button> <button id="add">+ 가게</button></span></header>
+    <header><h1 id="home" role="button" tabindex="0" title="처음 화면으로">오늘 점심 뭐먹지</h1><span><span class="badge" id="mode-badge"></span> <button id="board-open" class="tiny">건의함</button> <button id="add">+ 가게</button></span></header>
     <div class="row"><input type="search" id="search" placeholder="상호명·대표 메뉴 검색" aria-label="상호명·대표 메뉴 검색"></div>
     <div class="row" id="modes"></div>
     <div class="row" id="stars"></div>
@@ -118,6 +119,6 @@ button.main{background:#a9d3bf;border-color:#8fc2aa;color:#133a2c}
 <dialog id="zoom"><img alt="크게 보기"></dialog>
 
 <script src="config.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
