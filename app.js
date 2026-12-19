@@ -394,6 +394,8 @@ function showStats(s) {
   const list = (rows, name, unit = '회') => rows.length ? rows.map(r => `<div class="srow"><span>${esc(name(r))}</span><b>${r.n}${unit}</b></div>`).join('') : '<p><small>아직 기록이 없어요.</small></p>';
   d.innerHTML = `<h2 style="margin:0">운영자 통계 <small>최근 ${s.days}일</small></h2>
     <div class="sgrid"><div><b>${s.visitors}</b><small>방문한 기기</small></div><div><b>${s.visits}</b><small>앱 열기</small></div><div><b>${(s.visits / s.days).toFixed(1)}</b><small>하루 평균</small></div></div>
+    <h3>새로 등록된 것</h3>
+    ${list([['가게', 'places'], ['후기', 'reviews'], ['후기 사진', 'photos'], ['건의', 'suggestions']].map(([t, k]) => ({ t, n: (s.added || {})[k] || 0 })), r => r.t, '개')}
     <h3>날짜별 방문 기기</h3>
     ${daily.slice(-14).map(x => `<div class="srow"><span>${esc(x.d.slice(5))}</span><i style="width:${Math.max(4, x.visitors / max * 42)}%"></i><b>${x.visitors}</b></div>`).join('') || '<p><small>아직 기록이 없어요.</small></p>'}
     <h3>기능별 사용</h3>${list(Object.entries(KIND_NAMES).map(([k, t]) => ({ t, n: (s.kinds || {})[k] || 0 })), r => r.t)}
